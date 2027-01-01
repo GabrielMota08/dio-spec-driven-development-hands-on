@@ -22,6 +22,7 @@ Esta wiki é a **base de conhecimento dos jogos** do Game Copilot: mundo, progre
 | Jogo | Pasta | Estado |
 |---|---|---|
 | Super Mario World | `super-mario-world/` | em construção — schema e mundo curado; entidades em ingestão |
+| The Legend of Zelda: A Link to the Past | `zelda-alttp/` | curado — arco Light World → Dark World, gating, itens-chave e bosses |
 
 - **`super-mario-world/schema.md`** — os tipos de página (`area`, `level`, `switch-palace`, `power-up`, `boss`) e campos obrigatórios.
 - **`super-mario-world/world-map.md`** — áreas, gating (secret exits/keyholes/Switch Palaces), power-ups, bosses e fontes.

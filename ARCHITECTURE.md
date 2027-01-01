@@ -81,13 +81,13 @@ Princípios:
 
 - A inferência é **agregação com regras declaradas** ( thresholds simples, ordenados por força do sinal) — o perfil não é decidido por LLM.
 
-### 2.4 `progression-advisor` (determinístico)
+### 2.4 `progression-advisor` (determinístico + `GameStrategy`)
 
-- Assina telemetria + `game/profile_changed`, consulta o `KnowledgeIndex` e publica em `game/recommendations`.
-- Regras típicas (v1):
-  - **Próximo objetivo por perfil**: casual → próximo castelo no caminho principal; completionist → segredo faltante na área atual; speedrunner → rota mais curta até o próximo boss.
-  - **Gating detectado**: chegou numa área cujo acesso depende de Switch Palace/saída secreta não concluída → recomenda concluir o pré-requisito (o *momento da demo*: Forest of Illusion, §6).
-  - **Power-up**: antes de `boss_engaged`, sugere o power-up certo se o inventário não o tem (ex.: Cape Feather para castelo).
+- Assina telemetria + `game/profile_changed`, consulta o `KnowledgeIndex` e delega regras específicas do jogo para a **`GameStrategy`** ativa (`src/domain/game/`), publicando em `game/recommendations`.
+- Estratégias registradas em `game-registry.ts`:
+  - **`super-mario-world`**: auto-loop da Forest of Illusion (`normal.goesTo === levelId`), power-up com tag `"castelos"` (`Cape Feather`), área opcional `star-road`, `speedMedianMs: 60_000`.
+  - **`zelda-alttp`**: gating por pré-requisitos de dungeon e item-chave (ex.: `desert-palace` exige `eastern-palace` e recomenda `book-of-mudora`), item por boss/dungeon/tag `"bosses"`, área opcional `secret-caves`, `speedMedianMs: 120_000`.
+- Ver [ADR-0003](./docs/adr/0003-multi-game-strategy-boundary.md).
 
 ### 2.5 `world-advisor` (agente Python, fora do caminho determinístico)
 

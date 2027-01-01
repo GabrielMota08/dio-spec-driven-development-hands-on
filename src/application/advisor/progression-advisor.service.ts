@@ -1,8 +1,16 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   GAME_TOPIC,
   type PlayerProfile,
 } from "../../domain/events/game-events.js";
+import {
+  DEFAULT_GAME_SLUG,
+  resolveGameStrategy,
+} from "../../domain/game/game-registry.js";
+import {
+  GAME_STRATEGY,
+  type GameStrategy,
+} from "../../domain/game/game-strategy.js";
 import { EventBusService } from "../event-bus/event-bus.service.js";
 import {
   emptyWorldState,
@@ -19,18 +27,21 @@ import {
 
 /**
  * Assina a telemetria e o perfil, consulta o `KnowledgeIndex` (in-memory,
- * carregado no boot) e publica `game/recommendations` — no máximo 1
- * recomendação por gatilho, prioridade gating > power-up > objetivo.
+ * carregado no boot) e delega gating/itens/objetivo para a `GameStrategy`
+ * ativa. Publica `game/recommendations` sem duplicação por gatilho.
  */
 @Injectable()
 export class ProgressionAdvisorService {
   private readonly states = new Map<string, PlayerWorldState>();
   private readonly lastMessage = new Map<string, string>();
+  private readonly strategy: GameStrategy;
 
   constructor(
     @Inject(EventBusService) private readonly bus: EventBusService,
     @Inject(KNOWLEDGE_INDEX) private readonly index: KnowledgeIndex,
+    @Optional() @Inject(GAME_STRATEGY) strategy?: GameStrategy,
   ) {
+    this.strategy = strategy ?? resolveGameStrategy(DEFAULT_GAME_SLUG);
     this.bus.subscribe(GAME_TOPIC.areaEntered, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.levelStarted, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.levelCompleted, (e) => this.onTelemetry(e));
@@ -42,7 +53,7 @@ export class ProgressionAdvisorService {
   private stateOf(sessionId: string): PlayerWorldState {
     let state = this.states.get(sessionId);
     if (state === undefined) {
-      state = emptyWorldState(sessionId, "casual");
+      state = emptyWorldState(sessionId, "casual", this.strategy.initialArea);
       this.states.set(sessionId, state);
     }
     return state;
@@ -61,15 +72,19 @@ export class ProgressionAdvisorService {
     };
   }): void {
     const state = this.stateOf(event.sessionId);
-    const next = observeWorld(state, {
-      type: event.type,
-      ts: event.ts,
-      data: event.data,
-    });
+    const next = observeWorld(
+      state,
+      {
+        type: event.type,
+        ts: event.ts,
+        data: event.data,
+      },
+      this.index,
+    );
     this.states.set(event.sessionId, next);
     this.publishIfNew(
       next,
-      progressionRecommendation(this.index, next),
+      progressionRecommendation(this.index, next, this.strategy),
       event.ts,
     );
   }
@@ -84,7 +99,7 @@ export class ProgressionAdvisorService {
     this.states.set(event.sessionId, updated);
     this.publishIfNew(
       updated,
-      progressionRecommendation(this.index, updated),
+      progressionRecommendation(this.index, updated, this.strategy),
       event.ts,
     );
   }

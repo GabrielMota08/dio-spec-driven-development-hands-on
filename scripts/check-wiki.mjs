@@ -32,7 +32,8 @@ function walk(dir) {
   return out;
 }
 
-function yamlBlock(text) {
+function yamlBlock(rawText) {
+  const text = rawText.replace(/\r\n/g, "\n");
   const fenced = text.match(/```yaml\n([\s\S]*?)\n```/);
   const raw = fenced ? fenced[1] : text.match(/^---\n([\s\S]*?)\n---/)?.[1];
   if (!raw) return null;

@@ -1,4 +1,5 @@
 import { type PlayerProfile } from "../events/game-events.js";
+import { type GameStrategy } from "../game/game-strategy.js";
 import {
   type KnowledgeIndex,
   type KnowledgeLevel,
@@ -13,12 +14,14 @@ export interface PlayerWorldState {
   secretExitsTaken: string[];
   bossesDefeated: string[];
   currentArea: string;
+  activeLevel?: string;
   bossEngaged?: { boss: string; level: string };
 }
 
 export function emptyWorldState(
   sessionId: string,
   profile: PlayerProfile,
+  initialArea = "yoshis-island",
 ): PlayerWorldState {
   return {
     sessionId,
@@ -26,7 +29,7 @@ export function emptyWorldState(
     completedLevels: [],
     secretExitsTaken: [],
     bossesDefeated: [],
-    currentArea: "yoshis-island",
+    currentArea: initialArea,
   };
 }
 
@@ -51,10 +54,14 @@ export function observeWorld(
       reason?: string;
     };
   },
+  index?: KnowledgeIndex,
 ): PlayerWorldState {
   const next: PlayerWorldState = { ...state };
   if (event.type === "game/telemetry/area_entered" && event.data.area) {
     next.currentArea = event.data.area;
+  }
+  if (event.type === "game/telemetry/level_started" && event.data.level) {
+    next.activeLevel = event.data.level;
   }
   if (event.type === "game/telemetry/level_completed" && event.data.level) {
     const level = event.data.level;
@@ -66,6 +73,16 @@ export function observeWorld(
         ? state.secretExitsTaken
         : [...state.secretExitsTaken, level];
     }
+    if (state.activeLevel === level) {
+      delete next.activeLevel;
+    }
+    if (state.bossEngaged?.level === level) {
+      delete next.bossEngaged;
+    }
+    const levelMeta = index?.levels.find((l) => l.id === level);
+    if (levelMeta?.boss && !state.bossesDefeated.includes(level)) {
+      next.bossesDefeated = [...state.bossesDefeated, level];
+    }
   }
   if (event.type === "game/telemetry/boss_engaged" && event.data.boss) {
     next.bossEngaged = {
@@ -76,76 +93,100 @@ export function observeWorld(
   return next;
 }
 
-/** A primeira área (pela ordem) cujo boss ainda não foi derrotado. */
+function prereqDepth(
+  index: KnowledgeIndex,
+  levelId: string,
+  visiting = new Set<string>(),
+): number {
+  if (visiting.has(levelId)) return 0;
+  const level = index.levels.find((l) => l.id === levelId);
+  if (!level || level.prerequisites.length === 0) return 0;
+  visiting.add(levelId);
+  const maxParent = Math.max(
+    ...level.prerequisites.map((p) => prereqDepth(index, p, visiting)),
+  );
+  visiting.delete(levelId);
+  return maxParent + 1;
+}
+
+function isExternallyBlocked(
+  index: KnowledgeIndex,
+  level: KnowledgeLevel,
+  completedLevels: readonly string[],
+): boolean {
+  return level.prerequisites.some((prereqId) => {
+    if (completedLevels.includes(prereqId)) return false;
+    const prereq = index.levels.find((l) => l.id === prereqId);
+    return prereq !== undefined && prereq.area !== level.area;
+  });
+}
+
+/** A próxima área/dungeon principal ainda não concluída (ordem de área; desbloqueadas por outras áreas primeiro). */
 export function nextGoalArea(
   index: KnowledgeIndex,
   state: PlayerWorldState,
+  optionalAreas: readonly string[] = ["star-road"],
 ): { area: string; castle: KnowledgeLevel } | undefined {
   const order = [...index.areas].sort((a, b) => a.order - b.order);
-  for (const area of order) {
-    if (area.id === "star-road") continue;
-    const castle = index.levels.find(
-      (level) =>
-        level.area === area.id && level.boss && level.kind === "main",
-    );
-    if (!castle) continue;
-    if (state.bossesDefeated.includes(castle.id)) continue;
-    return { area: area.id, castle };
-  }
-  return undefined;
+  const areaOrder = new Map(order.map((a, i) => [a.id, i]));
+  const candidates = index.levels.filter(
+    (level) =>
+      !optionalAreas.includes(level.area) &&
+      level.boss &&
+      level.kind === "main" &&
+      !state.bossesDefeated.includes(level.id),
+  );
+  if (candidates.length === 0) return undefined;
+
+  const castle = [...candidates].sort((a, b) => {
+    const extA = isExternallyBlocked(index, a, state.completedLevels) ? 1 : 0;
+    const extB = isExternallyBlocked(index, b, state.completedLevels) ? 1 : 0;
+    if (extA !== extB) return extA - extB;
+
+    const orderA = areaOrder.get(a.area) ?? Number.MAX_SAFE_INTEGER;
+    const orderB = areaOrder.get(b.area) ?? Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+
+    const missingA = a.prerequisites.filter(
+      (p) => !state.completedLevels.includes(p),
+    ).length;
+    const missingB = b.prerequisites.filter(
+      (p) => !state.completedLevels.includes(p),
+    ).length;
+    const readyA = missingA === 0 ? 0 : 1;
+    const readyB = missingB === 0 ? 0 : 1;
+    if (readyA !== readyB) return readyA - readyB;
+
+    const depthA = prereqDepth(index, a.id);
+    const depthB = prereqDepth(index, b.id);
+    if (depthA !== depthB) return depthA - depthB;
+    return missingA - missingB;
+  })[0];
+
+  return castle ? { area: castle.area, castle } : undefined;
 }
 
 export function progressionRecommendation(
   index: KnowledgeIndex,
   state: PlayerWorldState,
+  strategy: GameStrategy,
 ): ProgressionRecommendation | undefined {
-  // 1. O gating: nível cuja saída normal aponta para si mesmo (o loop da
-  // Forest of Illusion) — o progresso exige o secret daquele nível.
-  const looped = state.completedLevels.find((levelId) => {
-    const level = index.levels.find((l) => l.id === levelId);
-    const normal = level?.exits.find((exit) => exit.kind === "normal");
-    return normal !== undefined && normal.goesTo === levelId;
-  });
-  if (looped !== undefined) {
-    const secret = index.levels.find(
-      (level) => level.id === looped,
-    )?.exits.find((exit) => exit.kind === "secret");
-    if (secret !== undefined) {
-      return {
-        source: "progression-advisor" as AdvisorSource,
-        profile: state.profile,
-        message: `A saída normal de ${looped} não progride — o caminho é a saída secreta, que leva a ${secret.goesTo}.`,
-        evidence: { wikiPage: `openwiki/super-mario-world/levels/${looped}.md` },
-      };
-    }
-  }
+  // 1. Gating específico do jogo (loop em SMW, pré-requisito/item em Zelda ALttP).
+  const gating = strategy.findGating(index, state);
+  if (gating !== undefined) return gating;
 
-  // 2. O power-up: o boss engajado sem o power-up recomendado da área.
-  if (state.bossEngaged !== undefined) {
-    const castle = index.levels.find(
-      (level) => level.id === state.bossEngaged?.level,
-    );
-    const powerUp = index.powerUps.find(
-      (p) => p.recommendedFor.includes("castelos") && castle !== undefined,
-    );
-    if (powerUp !== undefined) {
-      return {
-        source: "progression-advisor" as AdvisorSource,
-        profile: state.profile,
-        message: `Boss em ${castle?.name ?? state.bossEngaged.level}: leve o ${powerUp.name} — ${powerUp.effect}.`,
-        evidence: { wikiPage: `openwiki/super-mario-world/power-ups/${powerUp.id}.md` },
-      };
-    }
-  }
+  // 2. Power-up ou item-chave para o boss engajado.
+  const bossItem = strategy.findBossItem(index, state);
+  if (bossItem !== undefined) return bossItem;
 
-  // 3. O próximo objetivo: a primeira área sem o boss derrotado.
-  const goal = nextGoalArea(index, state);
+  // 3. Próximo objetivo na área principal ainda não concluída.
+  const goal = nextGoalArea(index, state, strategy.optionalAreas);
   if (goal !== undefined) {
     return {
-      source: "progression-advisor" as AdvisorSource,
+      source: "progression-advisor",
       profile: state.profile,
-      message: `Próximo objetivo: progredir na área ${goal.area} até o castelo ${goal.castle.name}.`,
-      evidence: { wikiPage: `openwiki/super-mario-world/areas/${goal.area}.md` },
+      message: strategy.formatGoalMessage(goal),
+      evidence: { wikiPage: `openwiki/${strategy.slug}/areas/${goal.area}.md` },
     };
   }
   return undefined;

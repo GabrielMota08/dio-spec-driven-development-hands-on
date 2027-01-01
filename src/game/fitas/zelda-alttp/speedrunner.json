@@ -1,0 +1,59 @@
+{
+  "sessionId": "zelda-speedrunner-demo",
+  "entries": [
+    {
+      "delayMs": 0,
+      "topic": "game/telemetry/area_entered",
+      "data": {
+        "area": "light-world-hyrule"
+      }
+    },
+    {
+      "delayMs": 80,
+      "topic": "game/telemetry/level_started",
+      "data": {
+        "level": "hyrule-castle"
+      }
+    },
+    {
+      "delayMs": 80,
+      "topic": "game/telemetry/level_completed",
+      "data": {
+        "level": "hyrule-castle",
+        "exit": "normal",
+        "durationMs": 75000
+      }
+    },
+    {
+      "delayMs": 80,
+      "topic": "game/telemetry/level_started",
+      "data": {
+        "level": "eastern-palace"
+      }
+    },
+    {
+      "delayMs": 80,
+      "topic": "game/telemetry/level_completed",
+      "data": {
+        "level": "eastern-palace",
+        "exit": "normal",
+        "durationMs": 95000
+      }
+    },
+    {
+      "delayMs": 80,
+      "topic": "game/telemetry/area_entered",
+      "data": {
+        "area": "dark-world-main"
+      }
+    },
+    {
+      "delayMs": 80,
+      "topic": "game/telemetry/boss_engaged",
+      "data": {
+        "boss": "helmasaur-king",
+        "level": "palace-of-darkness"
+      }
+    }
+  ]
+}

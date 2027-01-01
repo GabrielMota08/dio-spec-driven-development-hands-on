@@ -1,9 +1,17 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   GAME_TOPIC,
   type GameEvent,
   type PlayerProfile,
 } from "../../domain/events/game-events.js";
+import {
+  DEFAULT_GAME_SLUG,
+  resolveGameStrategy,
+} from "../../domain/game/game-registry.js";
+import {
+  GAME_STRATEGY,
+  type GameStrategy,
+} from "../../domain/game/game-strategy.js";
 import { EventBusService } from "../event-bus/event-bus.service.js";
 import {
   inferProfile,
@@ -20,16 +28,20 @@ interface ProfileSnapshot {
 /**
  * Assina a telemetria no construtor, agrega os sinais da sessão e publica
  * `game/profile_changed` — na primeira inferência (após o bootstrap) e em
- * mudanças. As regras de inferência são puras (`domain/profiler`).
+ * mudanças. As regras de inferência são puras (`domain/profiler`) e usam
+ * os thresholds da `GameStrategy` ativa.
  */
 @Injectable()
 export class PlayerProfilerService {
   private readonly sessions = new Map<string, GameEvent[]>();
   private readonly inferred = new Map<string, ProfileSnapshot>();
+  private readonly strategy: GameStrategy;
 
   constructor(
     @Inject(EventBusService) private readonly bus: EventBusService,
+    @Optional() @Inject(GAME_STRATEGY) strategy?: GameStrategy,
   ) {
+    this.strategy = strategy ?? resolveGameStrategy(DEFAULT_GAME_SLUG);
     this.bus.subscribe(GAME_TOPIC.areaEntered, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.levelStarted, (e) => this.onTelemetry(e));
     this.bus.subscribe(GAME_TOPIC.levelCompleted, (e) => this.onTelemetry(e));
@@ -50,7 +62,10 @@ export class PlayerProfilerService {
     const next = observe(state, event);
     this.sessions.set(event.sessionId, next);
 
-    const result: ProfileResult | undefined = inferProfile(next);
+    const result: ProfileResult | undefined = inferProfile(
+      next,
+      this.strategy.profilerConfig,
+    );
     if (!result) return;
 
     const previous = this.inferred.get(event.sessionId);

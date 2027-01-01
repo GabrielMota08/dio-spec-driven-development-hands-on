@@ -6,11 +6,16 @@ import {
   type GameEvent,
   type PlayerProfile,
 } from "../events/game-events.js";
+import { type ProfilerConfig } from "../game/game-strategy.js";
 
 export const BOOTSTRAP_EVENTS = 5;
-const SPEED_MEDIAN_MS = 60_000;
-const COMPLETION_SECRETS = 2;
-const COMPLETION_COLLECTS = 4;
+
+export const DEFAULT_PROFILER_CONFIG: ProfilerConfig = {
+  bootstrapEvents: BOOTSTRAP_EVENTS,
+  speedMedianMs: 60_000,
+  completionSecrets: 2,
+  completionCollects: 4,
+};
 
 export interface ProfileResult {
   profile: PlayerProfile;
@@ -50,7 +55,10 @@ export interface ProfilerSignals {
   plentyCollects: boolean;
 }
 
-export function collectSignals(state: readonly GameEvent[]): ProfilerSignals {
+export function collectSignals(
+  state: readonly GameEvent[],
+  config: ProfilerConfig = DEFAULT_PROFILER_CONFIG,
+): ProfilerSignals {
   const completions = state.filter(
     (e): e is LevelCompletedEvent => e.type === GAME_TOPIC.levelCompleted,
   );
@@ -61,19 +69,21 @@ export function collectSignals(state: readonly GameEvent[]): ProfilerSignals {
       e.type === GAME_TOPIC.inventoryOpened && e.data.reason === "collect",
   ).length;
   return {
-    medianFast: durations.length > 0 && medianOf(durations) < SPEED_MEDIAN_MS,
+    medianFast:
+      durations.length > 0 && medianOf(durations) < config.speedMedianMs,
     noSecrets: secrets === 0,
-    plentySecrets: secrets >= COMPLETION_SECRETS,
-    plentyCollects: collects >= COMPLETION_COLLECTS,
+    plentySecrets: secrets >= config.completionSecrets,
+    plentyCollects: collects >= config.completionCollects,
   };
 }
 
 export function inferProfile(
   state: readonly GameEvent[],
+  config: ProfilerConfig = DEFAULT_PROFILER_CONFIG,
 ): ProfileResult | undefined {
-  if (state.length < BOOTSTRAP_EVENTS) return undefined;
+  if (state.length < config.bootstrapEvents) return undefined;
   const { medianFast, noSecrets, plentySecrets, plentyCollects } =
-    collectSignals(state);
+    collectSignals(state, config);
 
   if (medianFast && noSecrets) {
     return {

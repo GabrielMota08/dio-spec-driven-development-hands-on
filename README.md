@@ -1,8 +1,54 @@
 # Game Copilot
 
-Assistente de gameplay: **telemetria de gameplay → barramento de eventos → motor de regras determinístico → recomendações no console**. Desenvolvido em estágios, um por ticket, cada um passando pelo ciclo das Skills do Matt Pocock (`@grill-with-docs` → `@to-spec` → `@to-tickets` → `@implement`/`@tdd`/`@code-review` → `@retro`).
+Assistente de gameplay multi-jogo: **telemetria de gameplay → barramento de eventos → motor de regras determinístico → recomendações no console**. Desenvolvido em estágios, um por ticket, pelo ciclo de Spec-Driven Development com as Skills do Matt Pocock (`@grill-with-docs` → `@to-spec` → `@to-tickets` → `@implement`/`@tdd`/`@code-review` → `@retro`).
+
+Hoje o mesmo motor atende dois jogos sem duplicar regras, serviços ou contratos:
+- **Super Mario World** (`super-mario-world`) — projeto base do curso
+- **The Legend of Zelda: A Link to the Past** (`zelda-alttp`) — evolução deste desafio
 
 > Curso: [Spec-Driven Development (DIO)](https://github.com/thpoiani/dio-spec-driven-development) · Slides desta aula: [Spec-Driven Development: da spec ao produto](https://thpoiani.github.io/dio-spec-driven-development-hands-on/).
+
+## Evolução do desafio: The Legend of Zelda: A Link to the Past (`zelda-alttp`)
+
+### Jogo escolhido e decisões da spec
+
+O segundo jogo escolhido foi **The Legend of Zelda: A Link to the Past (SNES)** (`zelda-alttp`), pelo gating clássico baseado em **dungeons**, **pré-requisitos** e **itens-chave**. A spec completa (com os tickets prontos para GitHub Issues) está em [`docs/specs/zelda-alttp-spec.md`](./docs/specs/zelda-alttp-spec.md) e a decisão arquitetural em [`docs/adr/0003-multi-game-strategy-boundary.md`](./docs/adr/0003-multi-game-strategy-boundary.md).
+
+| Decisão | Super Mario World | Zelda: A Link to the Past |
+|---|---|---|
+| **Eventos** | 7 tópicos canônicos `game/#` | **Os mesmos 7 tópicos** (`AreaId` aceita qualquer slug) |
+| **Wiki (`openwiki/`)** | `openwiki/super-mario-world/` (39 entidades) | `openwiki/zelda-alttp/` (23 entidades: 4 áreas, 8 dungeons, 5 itens-chave, 6 bosses) |
+| **Gating** | Auto-loop da Forest of Illusion (`normal.goesTo === levelId`) → saída secreta | Pré-requisitos não concluídos ao iniciar dungeon (ex.: `desert-palace` exige `eastern-palace` e recomenda `book-of-mudora`) |
+| **Item para boss** | `recommendedFor` contém `"castelos"` (ex.: `cape-feather`) | `recommendedFor` casa com `boss`, `level` ou `"bosses"` (ex.: `bow`, `magic-hammer`) |
+| **Thresholds de perfil** | `speedMedianMs: 60_000`, `completionCollects: 4` | `speedMedianMs: 120_000`, `completionCollects: 3` (dungeons são mais longas que fases) |
+| **Vocabulário** | fase, castelo, saída secreta, power-up | dungeon, boss, entrada secreta, item-chave (*Avoid*: "quest", "batalha") |
+
+**O que ficou de fora (non-goals explícitos):**
+- Todas as 12 dungeons e cada Heart Piece/garrafa/medalhão do overworld completo — a entrega cobre o arco essencial *Light World → Death Mountain → Dark World* (`hyrule-castle` até `ganons-tower`).
+- Adaptação do `WorldAdvisor` em Python para o segundo jogo (fica como próxima evolução separada).
+- Captura de tela ou leitura de memória de emulador SNES.
+
+### Como o motor separa o comum do específico de cada jogo
+
+A fronteira é a interface **`GameStrategy`** (`src/domain/game/game-strategy.ts`) combinada com o registro por slug **`game-registry.ts`**:
+
+```mermaid
+flowchart LR
+    CLI["demo.ts / AppModule.forGame(slug)"] --> REG["game-registry.ts"]
+    CLI --> LOADER["loadKnowledge(slug)"]
+    REG --> SMW["superMarioWorldStrategy"]
+    REG --> ZELDA["zeldaAlttpStrategy"]
+    LOADER --> IDX["KnowledgeIndex"]
+    SMW --> ENG["Motor único:<br/>PlayerProfilerService +<br/>ProgressionAdvisorService"]
+    ZELDA --> ENG
+    IDX --> ENG
+    ENG --> OUT["game/recommendations → console-ui"]
+```
+
+- **Comum (zero duplicação):** os 7 tópicos MQTT `game/#`, `EventBusService`/`MqttEventBus`, `loadKnowledge`, `KnowledgeIndex`, agregação de sinais em `PlayerProfilerService`, deduplicação/publicação em `ProgressionAdvisorService`, ordenação de objetivos por prontidão/profundidade de pré-requisitos (`nextGoalArea`), `playthrough-runner` e `console-ui`.
+- **Específico de cada jogo (`src/domain/game/strategies/`):** `slug`, `displayName`, `initialArea`, `optionalAreas`, `profilerConfig`, `findGating()`, `findBossItem()` e `formatGoalMessage()`.
+
+Adicionar um terceiro jogo exige apenas uma nova pasta em `openwiki/<slug>/`, uma implementação de `GameStrategy`, o registro em `game-registry.ts` e as fitas JSON em `src/game/fitas/<slug>/`.
 
 ## Como executar
 
@@ -17,13 +63,62 @@ npm install
 O comando sobe o EMQX, espera o MQTTX CLI confirmar a subscrição em `game/#`, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX — tudo sem comandos extras:
 
 ```bash
-npm run demo
+npm run demo                                     # padrão: super-mario-world, fita=casual
+npm run demo -- game=zelda-alttp fita=casual     # Zelda: gating do Desert Palace + Bow
+npm run demo -- game=zelda-alttp fita=completionist speed=2
+npm run demo -- game=zelda-alttp fita=speedrunner speed=2
 ```
 
-Uma fita específica, acelerada (o recomendado para ver o loop do casual na Forest of Illusion):
+Uma fita específica do Super Mario World, acelerada:
 
 ```bash
 npm run demo -- fita=casual speed=2
+```
+
+#### Saída real do console — `zelda-alttp` (capturada via `EventBusDouble`, sem broker)
+
+```text
+▶ Game Copilot — jogo "The Legend of Zelda: A Link to the Past" (zelda-alttp) · fita "casual"
+[0ms] [progression-advisor] (perfil: casual)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Eastern Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[1050ms] [progression-advisor] (perfil: casual)
+  Acesso bloqueado em Desert Palace: conclua antes eastern-palace e leve o Book of Mudora (traduz inscrições em Hylian antigo e libera a entrada do Desert Palace).
+  evidência: openwiki/zelda-alttp/levels/desert-palace.md
+[1350ms] [progression-advisor] (perfil: casual)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Eastern Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[1600ms] [progression-advisor] (perfil: casual)
+  Boss em Eastern Palace: leve o Bow — ataque à distância indispensável contra inimigos e chefes blindados.
+  evidência: openwiki/zelda-alttp/power-ups/bow.md
+
+▶ Game Copilot — jogo "The Legend of Zelda: A Link to the Past" (zelda-alttp) · fita "completionist"
+[0ms] [progression-advisor] (perfil: casual)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Eastern Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[1050ms] [progression-advisor] (perfil: completionist)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Eastern Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[1050ms] [progression-advisor] (perfil: completionist)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Desert Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[1800ms] [progression-advisor] (perfil: completionist)
+  Próximo objetivo: avançar em death-mountain até a dungeon Tower of Hera.
+  evidência: openwiki/zelda-alttp/areas/death-mountain.md
+
+▶ Game Copilot — jogo "The Legend of Zelda: A Link to the Past" (zelda-alttp) · fita "speedrunner"
+[0ms] [progression-advisor] (perfil: casual)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Eastern Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[320ms] [progression-advisor] (perfil: speedrunner)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Eastern Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[320ms] [progression-advisor] (perfil: speedrunner)
+  Próximo objetivo: avançar em light-world-hyrule até a dungeon Desert Palace.
+  evidência: openwiki/zelda-alttp/areas/light-world-hyrule.md
+[480ms] [progression-advisor] (perfil: speedrunner)
+  Boss em Palace of Darkness: leve o Magic Hammer — quebra o elmo do Helmasaur King e derruba estacas no mapa.
+  evidência: openwiki/zelda-alttp/power-ups/magic-hammer.md
 ```
 
 O broker também pode ser controlado à parte:
@@ -104,6 +199,9 @@ O transporte in-memory (`@nestjs/event-emitter`) foi removido; os testes usam um
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Arquitetura, componentes, contratos (eventos, perfis), fitas de demo |
 | [GLOSSARY.md](./GLOSSARY.md) | Vocabulário canônico e lista de *Avoid* (naming) |
 | [ADR-0001](./docs/adr/0001-mqtt-emqx.md) | Decisão do transporte MQTT/EMQX |
+| [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md) | Decisão do agente `WorldAdvisor` em Python com MCP |
+| [ADR-0003](./docs/adr/0003-multi-game-strategy-boundary.md) | Decisão da fronteira multi-jogo via `GameStrategy` |
+| [docs/specs/zelda-alttp-spec.md](./docs/specs/zelda-alttp-spec.md) | Spec e tickets prontos para GitHub Issues do jogo `zelda-alttp` |
 | [slides/outline.md](./slides/outline.md) | Esqueleto da apresentação (skill dio-slides) |
 | [AGENTS.md](./AGENTS.md) | Guia para sessões de agente: estado, fluxo, decisões vinculantes |
 

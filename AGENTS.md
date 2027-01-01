@@ -22,6 +22,7 @@ Em conflito entre código e documentos, **os documentos vencem** — e devem ser
 - [x] **Etapa 06 — concluída** (`v0.6`): upgrade NestJS 11 → 12 (ESM-only, Standard Schema) — a observabilidade nativa (`@nestjs/observe`) fica disponível para quando o projeto precisar
 - [x] **Etapa 07 — concluída** (`v0.7`): transporte MQTT real (Issue #35, ticket #36) — EMQX 5 via podman compose, `MqttEventBus` sobre `@nestjs/microservices` (QoS 1 + `drain`), `npm run demo` com observador MQTTX; `@nestjs/event-emitter` removido do runtime, testes com double do contrato — ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md)
 - [x] **Etapa 08 — concluída** (`v0.8`): `WorldAdvisor` em Python (Issue #38, tickets #39/#40) — agente separado assinando só `game/profile_changed`, retrieval MCP da prosa da wiki, LangChain/OpenRouter (Gemma 4 31B pago) com structured output, publicação em `game/recommendations` com `evidence.wikiPage` real e falha fechada; fakes de MCP/LLM/barramento na suíte — ver [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md) e [README do agente](./agents/world-advisor/README.md)
+- [x] **Etapa 09 — concluída** (`zelda-alttp`): evolução multi-jogo via `GameStrategy` + `game-registry.ts` + `AppModule.forGame(slug)` + wiki `openwiki/zelda-alttp/` (23 entidades) + 3 fitas em `src/game/fitas/zelda-alttp/` + flag `game=<slug>` na demo — ver [ADR-0003](./docs/adr/0003-multi-game-strategy-boundary.md) e [spec](./docs/specs/zelda-alttp-spec.md)
 
 ## Fluxo de trabalho por etapa
 

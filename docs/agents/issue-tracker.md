@@ -1,6 +1,10 @@
 # Issue tracker: GitHub
 
-Issues and specs for this project live as **GitHub Issues** on `thpoiani/dio-spec-driven-development-hands-on` (repo público — os alunos enxergam specs, tickets e PRs). Use the `gh` CLI for all operations.
+> **Atenção (fork):** antes de publicar Issues ou PRs automaticamente com um agente, substitua `<SEU-USUARIO>/<SEU-FORK>` pelo repositório do seu fork no GitHub e confirme em *Settings → Features → Issues* que as Issues estão ativas.
+>
+> A spec e os tickets sugeridos para a evolução **Zelda: A Link to the Past** (`zelda-alttp`) estão prontos em [`docs/specs/zelda-alttp-spec.md`](../specs/zelda-alttp-spec.md).
+
+Issues and specs for this project live as **GitHub Issues** on `<SEU-USUARIO>/<SEU-FORK>` (fork de `thpoiani/dio-spec-driven-development-hands-on`, repo público). Use the `gh` CLI for all operations.
 
 ## Conventions
 

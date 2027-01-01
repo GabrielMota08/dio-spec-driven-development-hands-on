@@ -20,6 +20,7 @@ Vocabulário canônico do domínio (Super Mario World). Os termos daqui ligam **
 | **evidência** | Origem da recomendação: `wikiPage` obrigatório (página efetivamente lida) e `events` opcional | `evidence` no payload de `game/recommendations` | "citation", "debug info" |
 | **WorldAdvisor** | Consumidor inteligente com LLM: assina só `game/profile_changed`, faz retrieval via MCP e publica recomendação com evidência real — fora do caminho determinístico | `agents/world-advisor/`, `WorldAdvisor`, `game/recommendations` | "agente reativo por evento", "LLM nas regras" |
 | **double** | Implementação síncrona do contrato usada só nos testes (não é transporte) | `tests/helpers/event-bus-double.ts` | "mock do broker", "fake MQTT" |
+| **GameStrategy** | Contrato que isola regras e vocabulário específicos de cada jogo (`initialArea`, `optionalAreas`, `profilerConfig`, `findGating`, `findBossItem`, `formatGoalMessage`) | `src/domain/game/game-strategy.ts`, `resolveGameStrategy` | "if por jogo no advisor", "motor duplicado" |
 
 Regras vinculantes:
 

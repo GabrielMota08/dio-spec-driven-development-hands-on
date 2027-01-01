@@ -15,6 +15,7 @@ Cada jogo tem uma pasta com o slug do título (`openwiki/<game-slug>/`), contend
 ## Estado atual
 
 - `super-mario-world/` — em construção (ingestão do detonado PC do Paulo + validação canônica via Super Mario Wiki).
+- `zelda-alttp/` — curado (arco Light World → Dark World de *The Legend of Zelda: A Link to the Past*, baseado na fonte `knowledge/sources/zelda-alttp-walkthrough.md`).
 
 ## Regras de conteúdo (obrigatórias)
 
@@ -26,3 +27,4 @@ Cada jogo tem uma pasta com o slug do título (`openwiki/<game-slug>/`), contend
 ## Vocabulário (por jogo)
 
 - **super-mario-world**: perfis `casual`, `completionist`, `speedrunner`; eventos `area_entered`, `level_started`, `level_completed`, `inventory_opened`, `boss_engaged`. **Avoid**: "quest", "batalha", "grafo tipado".
+- **zelda-alttp**: mesmos perfis e eventos canônicos; áreas (`light-world-hyrule`, `death-mountain`, `dark-world-main`, `secret-caves`), dungeons (`level`), itens-chave (`power-up`) e chefes (`boss`). **Avoid**: "quest", "batalha".

@@ -13,13 +13,16 @@ export const GAME_TOPIC = {
 
 export type GameTopic = (typeof GAME_TOPIC)[keyof typeof GAME_TOPIC];
 
-export type AreaId =
+export type SmwAreaId =
   | "yoshis-island"
   | "donut-plains"
   | "forest-of-illusion"
   | "chocolate-island"
   | "valley-of-bowser"
   | "star-road";
+
+/** Slugs de área de qualquer jogo registrado (ex.: `yoshis-island`, `light-world-hyrule`). */
+export type AreaId = SmwAreaId | (string & {});
 
 export type ExitKind = "normal" | "secret" | "keyhole";
 
