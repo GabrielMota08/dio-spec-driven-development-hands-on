@@ -4,7 +4,7 @@
 >
 > A spec e os tickets sugeridos para a evolução **Zelda: A Link to the Past** (`zelda-alttp`) estão prontos em [`docs/specs/zelda-alttp-spec.md`](../specs/zelda-alttp-spec.md).
 
-Issues and specs for this project live as **GitHub Issues** on `<SEU-USUARIO>/<SEU-FORK>` (fork de `thpoiani/dio-spec-driven-development-hands-on`, repo público). Use the `gh` CLI for all operations.
+Issues and specs for this project live as **GitHub Issues** on `GabrielMota08/dio-spec-driven-development-hands-on` (fork de `thpoiani/dio-spec-driven-development-hands-on`, repo público). Use the `gh` CLI for all operations.
 
 ## Conventions
 
